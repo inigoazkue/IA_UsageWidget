@@ -4,7 +4,7 @@
 # Clic izquierdo y arrastrar = mover. Clic derecho = menu.
 
 $ErrorActionPreference = 'Stop'
-$script:Version = '1.0.0'
+$script:Version = '1.0.1'
 
 # Registro de arranque por etapas (para diagnosticar cierres sin mensaje)
 $script:LogPath = Join-Path $env:TEMP 'usagewidget-startup.log'
@@ -498,7 +498,7 @@ $poll.Add_Tick({
             if (-not $res -and $script:Job.PS.Streams.Error.Count) { $err = $script:Job.PS.Streams.Error[0].ToString() }
         } catch { $err = $_.Exception.Message }
         $script:Job.PS.Dispose(); $script:Job = $null
-        if ($res) { $script:Last = $res; Set-Status ('actualizado ' + $res.At.ToString('HH:mm')) }
+        if ($res) { $script:Last = $res; $fmt = 'HH:mm'; try { if ([double]$script:Cfg.refreshSeconds -lt 60) { $fmt = 'HH:mm:ss' } } catch {}; Set-Status ('actualizado ' + $res.At.ToString($fmt)) }
         else { Set-Status "error: $err" }
     }
 })

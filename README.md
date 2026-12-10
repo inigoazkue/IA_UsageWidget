@@ -2,7 +2,7 @@
 
 Ventanita flotante para Windows que muestra de un vistazo cuánto llevas gastado de los límites de tu plan de **Claude** y de **ChatGPT (Codex)**. Es un script de PowerShell con WPF: no hay que instalar nada.
 
-Versión actual: **1.0.0** (ver [CHANGELOG](CHANGELOG.md)). También aparece en el menú del clic derecho.
+Versión actual: **1.0.1** (ver [CHANGELOG](CHANGELOG.md)). También aparece en el menú del clic derecho.
 
 ## Qué muestra
 
