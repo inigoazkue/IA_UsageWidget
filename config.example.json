@@ -1,0 +1,10 @@
+{
+  "claudeSessionKey": "",
+  "refreshSeconds": 120,
+  "idleOpacity": 0.5,
+  "minimized": false,
+  "collapsedClaude": false,
+  "collapsedChatGPT": false,
+  "left": null,
+  "top": null
+}

@@ -1,0 +1,4 @@
+# Configuracion local: puede contener la cookie claudeSessionKey. No subir.
+config.json
+error.log
+*.log

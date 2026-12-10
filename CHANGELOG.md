@@ -1,0 +1,23 @@
+# Changelog
+
+Todos los cambios relevantes de este proyecto se documentan aquí.
+Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y versionado [SemVer](https://semver.org/lang/es/).
+
+## [1.0.0] - 2026-12-10
+
+Primera versión publicada.
+
+### Añadido
+- Ventana flotante siempre visible con los límites del plan de **Claude** (ventana de 5 h y semanal) y de **ChatGPT/Codex**, con barras verde/ámbar/roja (umbrales 60 % y 85 %) y tiempo hasta el reinicio.
+- Claude: lectura automática de las credenciales de Claude Code (`~/.claude/.credentials.json` o `CLAUDE_CONFIG_DIR`); alternativa con cookie `claudeSessionKey` en `config.json`.
+- ChatGPT: límites de Codex mediante la sesión de `~/.codex/auth.json`, con respaldo a los logs de Codex.
+- Email de la cuenta conectada junto a cada título.
+- Replegar cada IA con clic en su título y minimizar todo a una píldora con los porcentajes.
+- Modo capa transparente: por defecto la ventana es semitransparente (`idleOpacity`) y deja pasar el ratón; con el cursor encima y **Ctrl** pulsado se vuelve opaca e interactiva.
+- Versión visible en el menú del clic derecho.
+- Registro de arranque por etapas en `%TEMP%\usagewidget-startup.log` para diagnosticar problemas.
+- Lanzadores `Iniciar widget.vbs` (sin consola) e `Iniciar con consola (diagnostico).cmd`.
+
+### Corregido
+- La ventana arrancaba con opacidad 0 (invisible) en Windows PowerShell 5.1 por un redondeo de `[math]::Min`.
+- La posición guardada se valida entera y, si queda fuera de los monitores, se recoloca arriba a la derecha.

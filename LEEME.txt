@@ -1,0 +1,52 @@
+﻿USAGE WIDGET: Claude + ChatGPT/Codex (Windows)
+==============================================
+
+Es una ventanita flotante que queda siempre encima de todo. Muestra el % gastado
+de los límites del plan (ventana de 5 h y la semanal) y cuánto falta para que se reinicien.
+Colores: verde por debajo del 60 %, ámbar a partir del 60 % y rojo a partir del 85 %.
+
+ARRANCAR
+  1. Descomprime la carpeta donde quieras, por ejemplo en Documentos\UsageWidget.
+  2. Haz doble clic en "Iniciar widget.vbs".
+  - Para moverla: arrastra con el botón izquierdo. La posición se guarda.
+  - Clic en el título de cada IA para replegarla o desplegarla. Replegada solo enseña
+    el % más alto de esa IA.
+  - Botón _ (abajo a la derecha): minimiza todo a una píldora con los dos porcentajes.
+    Para volver, usa el botón de restaurar de la píldora.
+  - Por defecto es una capa semitransparente que NO captura el ratón: los clics
+    pasan a lo que hay detrás. Ajusta la transparencia con idleOpacity en
+    config.json (0.1 = casi invisible, 1 = opaca).
+  - Para usarla: pon el cursor encima y mantén pulsado Ctrl. Se vuelve opaca e
+    interactiva (arrastrar, replegar, minimizar, menú). Al soltar Ctrl, o al
+    quitar el cursor, vuelve a ser transparente al ratón. Si estás arrastrando o
+    tienes el menú abierto, se mantiene interactiva hasta terminar.
+  - Clic derecho: actualizar, editar la config, abrir las páginas de uso o salir.
+  - Se actualiza cada 2 minutos (cámbialo con refreshSeconds en config.json).
+
+ARRANQUE AUTOMÁTICO CON WINDOWS
+  Pulsa Win+R, escribe  shell:startup  y pon ahí un acceso directo a "Iniciar widget.vbs".
+
+DE DÓNDE SACA LOS DATOS
+  Claude:
+    - Si usas Claude Code, los coge solo de %USERPROFILE%\.claude\.credentials.json
+      (o de CLAUDE_CONFIG_DIR si la tienes definida). No hay que configurar nada.
+      Si sale "token caducado", abre Claude Code un momento y se renueva solo.
+    - Si no, necesita tu cookie de sesión de claude.ai:
+        1. Abre claude.ai en el navegador y pulsa F12.
+        2. Ve a Application (o Almacenamiento), luego Cookies, luego https://claude.ai.
+        3. Copia el valor de "sessionKey" (empieza por sk-ant-sid...).
+        4. Clic derecho en el widget > Editar config.json, y pégalo en "claudeSessionKey".
+      La cookie caduca de vez en cuando. Si sale un error 401/403, vuelve a copiarla.
+      Ojo: esa cookie da acceso a tu cuenta. No compartas config.json.
+
+  ChatGPT:
+    - Usa tu sesión de Codex (%USERPROFILE%\.codex\auth.json) para pedir los límites
+      del plan a chatgpt.com, que son los mismos que muestra /status en Codex.
+    - Si eso falla, enseña el último dato guardado en los logs de Codex
+      (en ese caso pone "logs, hace X min").
+    - Nota: el chat web de ChatGPT no tiene un contador público de mensajes.
+      Lo que se ve son los límites de Codex de tu plan.
+
+AVISO
+  Los endpoints de uso de claude.ai y chatgpt.com no son APIs oficiales.
+  Si cambian, el widget mostrará el error en ámbar en lugar de los datos.
