@@ -4,7 +4,7 @@
 # Clic izquierdo y arrastrar = mover. Clic derecho = menu.
 
 $ErrorActionPreference = 'Stop'
-$script:Version = '1.0.1'
+$script:Version = '1.0.2'
 
 # Registro de arranque por etapas (para diagnosticar cierres sin mensaje)
 $script:LogPath = Join-Path $env:TEMP 'usagewidget-startup.log'
@@ -107,6 +107,37 @@ $Fetch = {
             try {
                 $oa = (Get-Content $cred -Raw | ConvertFrom-Json).claudeAiOauth
                 $tok = $oa.accessToken
+                $expMs = 0; try { $expMs = [int64]$oa.expiresAt } catch {}
+                $nowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+                if ($tok -and $expMs -gt 0 -and $expMs -le $nowMs) {
+                    # Renovacion automatica: una peticion minima con el cliente oficial (max. 1 vez por hora)
+                    $stamp = Join-Path $env:TEMP 'usagewidget-renew.stamp'
+                    $recent = (Test-Path $stamp) -and ((Get-Date) - (Get-Item $stamp).LastWriteTime).TotalMinutes -lt 60
+                    if (-not $recent) {
+                        try {
+                            'x' | Out-File $stamp
+                            $exe = $null
+                            $gc = Get-Command claude -ErrorAction SilentlyContinue | Select-Object -First 1
+                            if ($gc) { $exe = $gc.Source }
+                            if (-not $exe) {
+                                foreach ($c in @((Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links\claude.exe'), (Join-Path $env:USERPROFILE '.local\bin\claude.exe'))) { if (Test-Path $c) { $exe = $c; break } }
+                            }
+                            if ($exe) {
+                                $pr = Start-Process -FilePath $exe -ArgumentList '-p', 'ok' -WorkingDirectory $env:TEMP -WindowStyle Hidden -PassThru
+                                if (-not $pr.WaitForExit(90000)) { try { $pr.Kill() } catch {} }
+                                $oa = (Get-Content $cred -Raw | ConvertFrom-Json).claudeAiOauth
+                                $tok = $oa.accessToken
+                                try { $expMs = [int64]$oa.expiresAt } catch {}
+                            }
+                        } catch {}
+                    }
+                }
+                if ($tok -and $expMs -gt 0 -and $expMs -le $nowMs) {
+                    # El servidor contesta 429 (no 401) con un token caducado: no llamar y avisar claro
+                    $exp = [DateTimeOffset]::FromUnixTimeMilliseconds($expMs).LocalDateTime.ToString('HH:mm')
+                    $errs += "Token de Claude Code caducado a las $exp. Usa Claude Code en una terminal (claude) para renovarlo"
+                    $tok = $null
+                }
                 if ($tok) {
                     $data = Invoke-RestMethod -Uri 'https://api.anthropic.com/api/oauth/usage' -TimeoutSec 12 `
                         -Headers @{ Authorization = "Bearer $tok"; 'anthropic-beta' = 'oauth-2025-04-20' } -UserAgent 'claude-code/2.0.0'
@@ -114,7 +145,7 @@ $Fetch = {
                 }
             } catch {
                 $msg = $_.Exception.Message
-                if ($msg -match '401') { $msg = 'token caducado: abre Claude Code un momento para renovarlo' }
+                if ($msg -match '401') { $msg = 'token caducado: usa Claude Code en una terminal (claude) para renovarlo' }
                 $errs += "Claude Code: $msg"
             }
         } else {
@@ -383,6 +414,7 @@ function Add-MiniItem($svc, $label, $accent) {
 
 # ---------- Pintado ----------
 $script:Last = $null
+$script:Backoff = 0
 $script:StatusText = 'cargando...'
 function Render {
     $Body.Children.Clear(); $Mini.Children.Clear(); $Foot.Children.Clear()
@@ -498,6 +530,25 @@ $poll.Add_Tick({
             if (-not $res -and $script:Job.PS.Streams.Error.Count) { $err = $script:Job.PS.Streams.Error[0].ToString() }
         } catch { $err = $_.Exception.Message }
         $script:Job.PS.Dispose(); $script:Job = $null
+        if ($res) {
+            # Limite de peticiones (429): conservar los ultimos datos buenos y espaciar los reintentos
+            $base = [math]::Max(30, [int]$script:Cfg.refreshSeconds)
+            $limited = ($res.Claude -and -not $res.Claude.Ok -and ("$($res.Claude.Note)" -match '429|Too Many'))
+            if ($limited) {
+                $script:Backoff = [math]::Min(900, [math]::Max($base, $script:Backoff) * 2)
+                if ($script:Last -and $script:Last.Claude -and $script:Last.Claude.Ok) {
+                    $old = $script:Last.Claude
+                    $res.Claude = [pscustomobject]@{ Name = $old.Name; Bars = $old.Bars; Ok = $true; Account = $old.Account
+                        Note = "datos anteriores (429), reintento en $($script:Backoff) s" }
+                } else {
+                    $res.Claude.Note = "429 demasiadas peticiones, reintento en $($script:Backoff) s"
+                }
+                $refresh.Interval = [TimeSpan]::FromSeconds($script:Backoff)
+            } elseif ($script:Backoff -gt 0) {
+                $script:Backoff = 0
+                $refresh.Interval = [TimeSpan]::FromSeconds($base)
+            }
+        }
         if ($res) { $script:Last = $res; $fmt = 'HH:mm'; try { if ([double]$script:Cfg.refreshSeconds -lt 60) { $fmt = 'HH:mm:ss' } } catch {}; Set-Status ('actualizado ' + $res.At.ToString($fmt)) }
         else { Set-Status "error: $err" }
     }

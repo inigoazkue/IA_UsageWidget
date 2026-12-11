@@ -3,6 +3,15 @@
 Todos los cambios relevantes de este proyecto se documentan aquí.
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y versionado [SemVer](https://semver.org/lang/es/).
 
+## [1.0.2] - 2026-12-11
+
+### Añadido
+- Renovación automática del token de Claude Code: si está caducado, el widget lanza `claude -p` oculto (una petición mínima, como máximo una vez por hora) para que el cliente oficial lo renueve, y vuelve a leer las credenciales.
+
+### Corregido
+- Con el token caducado el servidor responde 429 (no 401); ahora se detecta antes de llamar y se muestra «Token de Claude Code caducado».
+- Error `429 Too Many Requests` de Claude con refrescos cortos: ahora se conservan los últimos datos buenos (con la nota «datos anteriores») y los reintentos se espacian automáticamente (doblando el intervalo hasta 15 min) hasta que el servidor responde.
+
 ## [1.0.1] - 2026-12-10
 
 ### Cambiado

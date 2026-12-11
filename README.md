@@ -2,7 +2,7 @@
 
 Ventanita flotante para Windows que muestra de un vistazo cuánto llevas gastado de los límites de tu plan de **Claude** y de **ChatGPT (Codex)**. Es un script de PowerShell con WPF: no hay que instalar nada.
 
-Versión actual: **1.0.1** (ver [CHANGELOG](CHANGELOG.md)). También aparece en el menú del clic derecho.
+Versión actual: **1.0.2** (ver [CHANGELOG](CHANGELOG.md)). También aparece en el menú del clic derecho.
 
 ## Qué muestra
 
@@ -47,7 +47,7 @@ Copia `config.example.json` como `config.json` (se crea solo al arrancar) y edit
 | Clave | Descripción |
 | --- | --- |
 | `claudeSessionKey` | Solo si no usas Claude Code: cookie `sessionKey` de claude.ai |
-| `refreshSeconds` | Cada cuántos segundos se actualiza |
+| `refreshSeconds` | Cada cuántos segundos se actualiza (mínimo 30; el endpoint de Claude limita las peticiones, se recomienda 60 o más) |
 | `idleOpacity` | Opacidad sin Ctrl (0.1 casi invisible, 1 opaca) |
 | `minimized`, `collapsedClaude`, `collapsedChatGPT` | Estado guardado de la ventana |
 | `left`, `top` | Posición guardada |
@@ -56,7 +56,7 @@ Copia `config.example.json` como `config.json` (se crea solo al arrancar) y edit
 
 ## De dónde salen los datos
 
-- **Claude:** credenciales de Claude Code en `%USERPROFILE%\.claude\.credentials.json` (o `CLAUDE_CONFIG_DIR`). Si sale "token caducado", abre Claude Code un momento y se renueva. Sin Claude Code, usa la cookie `claudeSessionKey`.
+- **Claude:** credenciales de Claude Code en `%USERPROFILE%\.claude\.credentials.json` (o `CLAUDE_CONFIG_DIR`). El token dura unas 8 horas; al caducar, el widget ejecuta `claude -p` oculto (una petición mínima, como máximo una vez por hora) para que Claude Code lo renueve. Si `claude` no está en el PATH, usa Claude Code en una terminal. Sin Claude Code, usa la cookie `claudeSessionKey`.
 - **ChatGPT:** sesión de Codex en `%USERPROFILE%\.codex\auth.json`, consultando los límites del plan a chatgpt.com; si falla, el último dato de los logs de Codex. El chat web de ChatGPT no tiene un contador público: lo que se ve son los límites de Codex.
 
 ## Aviso
