@@ -4,7 +4,7 @@
 # Clic izquierdo y arrastrar = mover. Clic derecho = menu.
 
 $ErrorActionPreference = 'Stop'
-$script:Version = '1.0.3'
+$script:Version = '1.1.0'
 
 # Registro de arranque por etapas (para diagnosticar cierres sin mensaje)
 $script:LogPath = Join-Path $env:TEMP 'usagewidget-startup.log'
@@ -25,6 +25,7 @@ if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
 }
 Log 'modo de lenguaje OK; cargando WPF'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
+Add-Type -AssemblyName System.Windows.Forms
 Log 'WPF cargado'
 
 # ---------- Una sola instancia ----------
@@ -38,7 +39,8 @@ $CfgPath = Join-Path $PSScriptRoot 'config.json'
 $script:Cfg = [ordered]@{
     claudeSessionKey = ''     # solo si no usas Claude Code (ver LEEME)
     refreshSeconds   = 120
-    idleOpacity      = 0.5    # transparencia sin el raton encima (0.1 - 1)
+    idleOpacity      = 0.5    # opacidad sin el raton encima (0.1 - 1)
+    hoverOpacity     = 0.06   # opacidad con el raton encima y sin Ctrl (casi transparente)
     minimized        = $false
     collapsedClaude  = $false
     collapsedChatGPT = $false
@@ -344,17 +346,26 @@ function Add-Section($svc, $accent, $first, $key) {
 
     $hdr = New-Object Windows.Controls.DockPanel
     $hdr.Margin = if ($first) { Th 0 0 0 2 } else { Th 0 6 0 2 }
-    $hdr.Cursor = [Windows.Input.Cursors]::Hand
-    $hdr.Background = (Brush '#01FFFFFF')
-    $hdr.Tag = $key
-    $hdr.ToolTip = if ($collapsed) { 'Clic para desplegar' } else { 'Clic para replegar' }
-    $hdr.Add_MouseLeftButtonDown({ param($s, $e) $e.Handled = $true })
-    $hdr.Add_MouseLeftButtonUp({ param($s, $e) Toggle-Section $s.Tag })
+    $hdr.Background = (Brush '#01FFFFFF')     # el resto de la fila solo sirve para arrastrar la ventana
 
-    $chev = Icon $(if ($collapsed) { 0xE76C } else { 0xE70D }) 8 '#80FFFFFF'
-    $chev.Margin = Th 0 1 5 0
-    [Windows.Controls.DockPanel]::SetDock($chev, [Windows.Controls.Dock]::Left)
-    [void]$hdr.Children.Add($chev)
+    # Solo la flechita pliega/despliega; resalta al pasar el cursor
+    $chev = Icon $(if ($collapsed) { 0xE76C } else { 0xE70D }) 9 '#A0FFFFFF'
+    $btn = New-Object Windows.Controls.Border
+    $btn.Child = $chev
+    $btn.Padding = Th 5 3 5 3
+    $btn.Margin = Th -3 -2 3 -2
+    $btn.CornerRadius = New-Object Windows.CornerRadius -ArgumentList 5
+    $btn.Background = (Brush '#01FFFFFF')
+    $btn.Cursor = [Windows.Input.Cursors]::Hand
+    $btn.VerticalAlignment = [Windows.VerticalAlignment]::Center
+    $btn.Tag = $key
+    $btn.ToolTip = if ($collapsed) { 'Desplegar' } else { 'Replegar' }
+    $btn.Add_MouseEnter({ param($s, $e) $s.Background = (Brush '#40FFFFFF'); $s.Child.Foreground = (Brush '#FFFFFFFF') })
+    $btn.Add_MouseLeave({ param($s, $e) $s.Background = (Brush '#01FFFFFF'); $s.Child.Foreground = (Brush '#A0FFFFFF') })
+    $btn.Add_MouseLeftButtonDown({ param($s, $e) $e.Handled = $true })
+    $btn.Add_MouseLeftButtonUp({ param($s, $e) $e.Handled = $true; Toggle-Section $s.Tag })
+    [Windows.Controls.DockPanel]::SetDock($btn, [Windows.Controls.Dock]::Left)
+    [void]$hdr.Children.Add($btn)
 
     $t = TB $svc.Name $accent 12
     $t.FontWeight = [Windows.FontWeights]::SemiBold
@@ -469,17 +480,93 @@ function Set-Status($text) { $script:StatusText = $text; Render }
 
 # ---------- Plegar / minimizar ----------
 $script:AnchorRight = $null
+$script:AnchorBottom = $null
+$script:AnimToken = 0
+
+# Mantiene la ventana dentro del escritorio virtual (se puede poner sobre la barra de tareas, pero nunca fuera)
+function Clamp-ToScreen {
+    $vl = [Windows.SystemParameters]::VirtualScreenLeft; $vt = [Windows.SystemParameters]::VirtualScreenTop
+    $vw = [Windows.SystemParameters]::VirtualScreenWidth; $vh = [Windows.SystemParameters]::VirtualScreenHeight
+    $w = $win.ActualWidth; $h = $win.ActualHeight
+    if ($w -le 0 -or $h -le 0) { return }
+    $l = [math]::Min([math]::Max($win.Left, $vl), [math]::Max($vl, $vl + $vw - $w))
+    $t = [math]::Min([math]::Max($win.Top, $vt), [math]::Max($vt, $vt + $vh - $h))
+    if ([math]::Abs($l - $win.Left) -gt 0.5) { $win.Left = $l }
+    if ([math]::Abs($t - $win.Top) -gt 0.5) { $win.Top = $t }
+}
+
+# Mueve y redimensiona la ventana en una sola llamada (medidas en unidades WPF), sin fotogramas intermedios
+function Set-WinBounds([double]$l, [double]$t, [double]$w, [double]$h) {
+    $m = [Windows.PresentationSource]::FromVisual($win).CompositionTarget.TransformToDevice
+    [void][UW.Native]::SetWindowPos($script:Hwnd, [IntPtr]::Zero,
+        [int][math]::Round($l * $m.M11), [int][math]::Round($t * $m.M22), [int][math]::Round($w * $m.M11), [int][math]::Round($h * $m.M22), 0x14)  # NOZORDER|NOACTIVATE
+}
+
+# Cambia el contenido animando el tamano de la ventana (suave). Si la ventana esta pegada al borde
+# inferior de su pantalla crece/encoge hacia arriba (borde inferior fijo); si no, hacia abajo.
+function Start-Morph([scriptblock]$change) {
+    if ($script:Hwnd -eq [IntPtr]::Zero) { & $change; return }
+    # estado actual (si hay una animacion en curso se parte del tamano visible)
+    $w0 = if ($script:Morphing) { $Root.ActualWidth } else { $win.ActualWidth }
+    $h0 = if ($script:Morphing) { $Root.ActualHeight } else { $win.ActualHeight }
+    $rc = New-Object UW.Native+RECT; [void][UW.Native]::GetWindowRect($script:Hwnd, [ref]$rc)
+    $scr = [Windows.Forms.Screen]::FromHandle($script:Hwnd)
+    if ($script:Morphing) {
+        $right = $script:MorphRight; $bottom = $script:MorphBottom            # se conservan los anclajes
+    } else {
+        $right = $win.Left + $win.ActualWidth                                  # el borde derecho siempre queda fijo
+        $bottom = if (($scr.Bounds.Bottom - $rc.B) -le 150) { $win.Top + $win.ActualHeight } else { $null }  # pegada abajo
+    }
+    $script:MorphRight = $right; $script:MorphBottom = $bottom
+    $top0 = $win.Top
+    & $change                                                                  # cambia el contenido (Render)
+    $finalW = if ([bool]$script:Cfg.minimized) { [double]::NaN } else { 280 }
+    $Root.Width = $finalW; $Root.Height = [double]::NaN
+    $Root.Measure((New-Object Windows.Size -ArgumentList ([double]::PositiveInfinity), ([double]::PositiveInfinity)))
+    $w1 = $Root.DesiredSize.Width; $h1 = $Root.DesiredSize.Height
+    $wu = [math]::Max($w0, $w1); $hu = [math]::Max($h0, $h1)                   # ventana = union (transparente)
+    $Root.Width = $w0; $Root.Height = $h0                                      # el panel conserva su tamano actual
+    $Root.HorizontalAlignment = [Windows.HorizontalAlignment]::Right
+    $Root.VerticalAlignment = if ($null -ne $bottom) { [Windows.VerticalAlignment]::Bottom } else { [Windows.VerticalAlignment]::Top }
+    $script:Morphing = $true
+    $win.SizeToContent = [Windows.SizeToContent]::Manual
+    Set-WinBounds ($right - $wu) $(if ($null -ne $bottom) { $bottom - $hu } else { $top0 }) $wu $hu
+    $script:MorphEnd = @{ Left = ($right - $w1); Top = $(if ($null -ne $bottom) { $bottom - $h1 } else { $top0 }); W = $finalW; Wd = $w1; Hd = $h1 }
+
+    $ease = New-Object Windows.Media.Animation.CubicEase; $ease.EasingMode = [Windows.Media.Animation.EasingMode]::EaseInOut
+    $dur = New-Object Windows.Duration -ArgumentList ([TimeSpan]::FromMilliseconds(240))
+    $aw = New-Object Windows.Media.Animation.DoubleAnimation -ArgumentList $w0, $w1, $dur; $aw.EasingFunction = $ease
+    $ah = New-Object Windows.Media.Animation.DoubleAnimation -ArgumentList $h0, $h1, $dur; $ah.EasingFunction = $ease
+    $script:CurAnim = $ah
+    $ah.Add_Completed({
+        param($sender, $e)
+      try {   # (una animacion sustituida por otra nueva no llega a completarse)
+        foreach ($p in [Windows.FrameworkElement]::WidthProperty, [Windows.FrameworkElement]::HeightProperty) { $Root.BeginAnimation($p, $null) }
+        $Root.Height = [double]::NaN; $Root.Width = $script:MorphEnd.W
+        $Root.HorizontalAlignment = [Windows.HorizontalAlignment]::Stretch; $Root.VerticalAlignment = [Windows.VerticalAlignment]::Stretch
+        Set-WinBounds $script:MorphEnd.Left $script:MorphEnd.Top $script:MorphEnd.Wd $script:MorphEnd.Hd   # tamano y posicion a la vez
+        $win.ClearValue([Windows.FrameworkElement]::WidthProperty); $win.ClearValue([Windows.FrameworkElement]::HeightProperty)
+        $win.SizeToContent = [Windows.SizeToContent]::WidthAndHeight
+        $win.UpdateLayout()
+        $script:Morphing = $false; $script:MorphBottom = $null
+        Clamp-ToScreen
+        $script:Cfg.left = [int]$win.Left; $script:Cfg.top = [int]$win.Top; Save-Cfg
+      } catch { Log "morph completed ERROR $($_.Exception.Message) linea $($_.InvocationInfo.ScriptLineNumber)"; $script:Morphing = $false }
+    })
+    # fundido suave del contenido
+    $fade = New-Object Windows.Media.Animation.DoubleAnimation -ArgumentList 0.25, 1.0, (New-Object Windows.Duration -ArgumentList ([TimeSpan]::FromMilliseconds(220)))
+    $Root.Child.BeginAnimation([Windows.UIElement]::OpacityProperty, $fade)
+    $Root.BeginAnimation([Windows.FrameworkElement]::WidthProperty, $aw)
+    $Root.BeginAnimation([Windows.FrameworkElement]::HeightProperty, $ah)
+}
 function Toggle-Section($key) {
-    $script:Cfg[$key] = -not [bool]$script:Cfg[$key]
-    Save-Cfg; Render
+    Start-Morph { $script:Cfg[$key] = -not [bool]$script:Cfg[$key]; Save-Cfg; Render }
 }
 function Toggle-Min {
-    $script:AnchorRight = $win.Left + $win.ActualWidth   # mantiene fijo el borde derecho
-    $script:Cfg.minimized = -not [bool]$script:Cfg.minimized
-    Save-Cfg; Render
+    Start-Morph { $script:Cfg.minimized = -not [bool]$script:Cfg.minimized; Save-Cfg; Render }
 }
 $win.Add_SizeChanged({
-    if ($null -ne $script:AnchorRight) { $win.Left = $script:AnchorRight - $win.ActualWidth; $script:AnchorRight = $null }
+    if (-not $script:Morphing) { Clamp-ToScreen }
 })
 
 # ---------- Transparencia con hover ----------
@@ -498,6 +585,7 @@ Add-Type -Namespace UW -Name Native -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool GetWindowRect(System.IntPtr h, out RECT r);
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern short GetAsyncKeyState(int k);
+[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetWindowPos(System.IntPtr h, System.IntPtr after, int x, int y, int cx, int cy, uint flags);
 [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] public struct POINT { public int X, Y; }
 [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
 '@
@@ -511,7 +599,17 @@ function Set-Interactive([bool]$on) {
     if ($on) { $ex = $ex -band (-bnot $WS_EX_TRANSPARENT) } else { $ex = $ex -bor $WS_EX_TRANSPARENT -bor $WS_EX_LAYERED }
     $prev = [UW.Native]::SetWindowLong($script:Hwnd, $GWL_EXSTYLE, $ex)
     Log ("Set-Interactive {0}: hwnd={1} estilo {2:X} -> {3:X} (ahora {4:X})" -f $on, $script:Hwnd, $prev, $ex, [UW.Native]::GetWindowLong($script:Hwnd, $GWL_EXSTYLE))
-    if ($on) { Fade 1 } else { Fade (Idle-Opacity) }
+}
+function Hover-Opacity { $o = 0.06; try { $o = [double]$script:Cfg.hoverOpacity } catch {}; [math]::Min([double]1, [math]::Max([double]0.02, [double]$o)) }
+$script:TargetOp = $null
+function Set-TargetOpacity([double]$v) {
+    if ($null -ne $script:TargetOp -and [math]::Abs($script:TargetOp - $v) -lt 0.001) { return }
+    $script:TargetOp = $v; Fade $v
+    Log ("opacidad objetivo {0:N2}" -f $v)
+}
+# La barra de tareas puede colarse por encima de una ventana "siempre encima": se reafirma periodicamente
+function Raise-Topmost {
+    if ($script:Hwnd -ne [IntPtr]::Zero) { [void][UW.Native]::SetWindowPos($script:Hwnd, [IntPtr](-1), 0, 0, 0, 0, 0x13) }  # NOMOVE|NOSIZE|NOACTIVATE
 }
 function Check-Hover {
     if ($script:Hwnd -eq [IntPtr]::Zero) { return }
@@ -523,6 +621,10 @@ function Check-Hover {
     if ($Root.ContextMenu.IsOpen) { return }                            # menu abierto: no cambiar
     if ($script:Interactive) { $want = ($inside -and ($ctrl -or $busy)) } else { $want = ($inside -and $ctrl) }
     Set-Interactive $want
+    # opaca con Ctrl; casi transparente con el cursor encima sin Ctrl (para ver lo de detras); semitransparente fuera
+    if ($script:Interactive) { Set-TargetOpacity 1 }
+    elseif ($inside) { Set-TargetOpacity (Hover-Opacity) }
+    else { Set-TargetOpacity (Idle-Opacity) }
 }
 
 # ---------- Refresco en segundo plano ----------
@@ -584,7 +686,7 @@ $tick.Start()
 
 # ---------- Interaccion ----------
 $Root.Add_MouseLeftButtonDown({ try { $win.DragMove() } catch {} })
-$Root.Add_MouseLeftButtonUp({ $script:Cfg.left = [int]$win.Left; $script:Cfg.top = [int]$win.Top; Save-Cfg })
+$Root.Add_MouseLeftButtonUp({ Clamp-ToScreen; $script:Cfg.left = [int]$win.Left; $script:Cfg.top = [int]$win.Top; Save-Cfg })
 
 $menu = New-Object Windows.Controls.ContextMenu
 function Add-Item($header, [scriptblock]$action) {
@@ -622,9 +724,16 @@ $win.Add_Loaded({
     $win.Topmost = $true
     $script:Hwnd = (New-Object Windows.Interop.WindowInteropHelper $win).Handle
     Set-Interactive $false                       # empieza como capa transparente al raton
+    Raise-Topmost
     $script:HoverTimer = New-Object Windows.Threading.DispatcherTimer
     $script:HoverTimer.Interval = [TimeSpan]::FromMilliseconds(60)
-    $script:HoverTimer.Add_Tick({ try { Check-Hover } catch { Log "hover ERROR $($_.Exception.Message)" } })
+    $script:HoverTimer.Add_Tick({
+        try {
+            Check-Hover
+            $script:TopTick = 1 + [int]$script:TopTick
+            if ($script:TopTick % 16 -eq 0) { Raise-Topmost }
+        } catch { Log "hover ERROR $($_.Exception.Message)" }
+    })
     $script:HoverTimer.Start()
     Log "Loaded: colocada en Left=$($win.Left) Top=$($win.Top) Visible=$($win.IsVisible) Opacity=$($win.Opacity)"
     Start-Refresh

@@ -2,7 +2,7 @@
 
 Ventanita flotante para Windows que muestra de un vistazo cuánto llevas gastado de los límites de tu plan de **Claude** y de **ChatGPT (Codex)**. Es un script de PowerShell con WPF: no hay que instalar nada.
 
-Versión actual: **1.0.3** (ver [CHANGELOG](CHANGELOG.md)). También aparece en el menú del clic derecho.
+Versión actual: **1.1.0** (ver [CHANGELOG](CHANGELOG.md)). También aparece en el menú del clic derecho.
 
 ## Qué muestra
 
@@ -30,11 +30,19 @@ Por defecto es una **capa semitransparente que no captura el ratón**: los clics
 | --- | --- |
 | Hacerla opaca e interactiva | Cursor encima + mantener **Ctrl** |
 | Mover | Con Ctrl, arrastrar (la posición se guarda) |
-| Replegar una IA | Con Ctrl, clic en su título |
+| Replegar / desplegar una IA | Con Ctrl, clic en su flechita (se resalta al pasar el cursor); el resto de la fila arrastra la ventana |
 | Minimizar a píldora | Con Ctrl, botón `_` |
 | Menú (actualizar, config, abrir páginas de uso, versión, salir) | Con Ctrl, clic derecho |
 
 Mientras arrastras o tienes el menú abierto, se mantiene interactiva aunque sueltes Ctrl.
+
+Con el cursor encima **sin Ctrl** la ventana se vuelve casi transparente (`hoverOpacity`) para que veas con claridad lo que hay detrás.
+
+### Plegado y posición
+
+- Replegar y minimizar se animan de forma suave.
+- Si la ventana está pegada al borde inferior de su pantalla (por ejemplo, sobre la barra de tareas), se pliega y despliega **hacia arriba**, con el borde inferior fijo. En cualquier otra posición lo hace **hacia abajo**.
+- Se puede colocar sobre la barra de tareas: el widget reafirma «siempre encima» cada segundo y nunca sale del escritorio.
 
 ### Arranque con Windows
 
@@ -48,7 +56,8 @@ Copia `config.example.json` como `config.json` (se crea solo al arrancar) y edit
 | --- | --- |
 | `claudeSessionKey` | Solo si no usas Claude Code: cookie `sessionKey` de claude.ai |
 | `refreshSeconds` | Cada cuántos segundos se actualiza (mínimo 30; el endpoint de Claude limita las peticiones, se recomienda 60 o más) |
-| `idleOpacity` | Opacidad sin Ctrl (0.1 casi invisible, 1 opaca) |
+| `idleOpacity` | Opacidad con el cursor fuera (0.1 casi invisible, 1 opaca) |
+| `hoverOpacity` | Opacidad con el cursor encima y **sin** Ctrl, para ver lo que hay detrás (0.02 casi invisible, por defecto 0.06) |
 | `minimized`, `collapsedClaude`, `collapsedChatGPT` | Estado guardado de la ventana |
 | `left`, `top` | Posición guardada |
 

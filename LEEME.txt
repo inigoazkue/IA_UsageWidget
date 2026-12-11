@@ -9,8 +9,9 @@ ARRANCAR
   1. Descomprime la carpeta donde quieras, por ejemplo en Documentos\UsageWidget.
   2. Haz doble clic en "Iniciar widget.vbs".
   - Para moverla: arrastra con el botón izquierdo. La posición se guarda.
-  - Clic en el título de cada IA para replegarla o desplegarla. Replegada solo enseña
-    el % más alto de esa IA.
+  - Clic en la flechita de cada IA (se resalta al pasar el cursor) para replegarla o
+    desplegarla. Replegada solo enseña "% de 5 h / % de la semana". El resto de la
+    fila del título sirve para arrastrar la ventana.
   - Botón _ (abajo a la derecha): minimiza todo a una píldora con los dos porcentajes.
     Para volver, usa el botón de restaurar de la píldora.
   - Por defecto es una capa semitransparente que NO captura el ratón: los clics
@@ -20,6 +21,10 @@ ARRANCAR
     interactiva (arrastrar, replegar, minimizar, menú). Al soltar Ctrl, o al
     quitar el cursor, vuelve a ser transparente al ratón. Si estás arrastrando o
     tienes el menú abierto, se mantiene interactiva hasta terminar.
+  - Con el cursor encima pero SIN Ctrl se vuelve casi transparente (hoverOpacity
+    en config.json, 0.06 por defecto) para que veas lo que hay detrás.
+  - Replegar y minimizar se animan. Si la ventana está pegada abajo (por ejemplo
+    sobre la barra de tareas) se despliega hacia arriba; si no, hacia abajo.
   - Clic derecho: actualizar, editar la config, abrir las páginas de uso o salir.
   - Se actualiza cada 2 minutos (cámbialo con refreshSeconds en config.json).
 

@@ -2,6 +2,7 @@
   "claudeSessionKey": "",
   "refreshSeconds": 120,
   "idleOpacity": 0.5,
+  "hoverOpacity": 0.06,
   "minimized": false,
   "collapsedClaude": false,
   "collapsedChatGPT": false,

@@ -3,6 +3,19 @@
 Todos los cambios relevantes de este proyecto se documentan aquí.
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y versionado [SemVer](https://semver.org/lang/es/).
 
+## [1.1.0] - 2026-12-11
+
+### Añadido
+- Animaciones suaves (curva ease-in-out de 240 ms y fundido del contenido) al replegar, desplegar, minimizar y restaurar.
+- Dirección del plegado según la posición: si la ventana está pegada al borde inferior de su pantalla (p. ej. sobre la barra de tareas) se pliega y despliega hacia arriba con el borde inferior fijo; en cualquier otro caso, hacia abajo.
+- Nueva opción `hoverOpacity` (0.06 por defecto): con el cursor encima y sin Ctrl la ventana queda casi transparente para ver lo que hay detrás.
+
+### Cambiado
+- Replegar/desplegar una IA ahora solo se hace con la flechita (con zona de clic mayor y resaltado al pasar el cursor); el resto de la fila del título sirve para arrastrar la ventana sin plegarla por error.
+
+### Corregido
+- La ventana se podía quedar oculta detrás de la barra de tareas: ahora se reafirma «siempre encima» cada segundo y se mantiene dentro del escritorio virtual (también tras arrastrar y al cambiar de tamaño).
+
 ## [1.0.3] - 2026-12-11
 
 ### Cambiado
