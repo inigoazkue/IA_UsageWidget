@@ -2,7 +2,7 @@
 
 Ventanita flotante para Windows que muestra de un vistazo cuánto llevas gastado de los límites de tu plan de **Claude** y de **ChatGPT (Codex)**. Es un script de PowerShell con WPF: no hay que instalar nada.
 
-Versión actual: **1.1.0** (ver [CHANGELOG](CHANGELOG.md)). También aparece en el menú del clic derecho.
+Versión actual: **1.1.1** (ver [CHANGELOG](CHANGELOG.md)). También aparece en el menú del clic derecho.
 
 ## Qué muestra
 
@@ -42,7 +42,8 @@ Con el cursor encima **sin Ctrl** la ventana se vuelve casi transparente (`hover
 
 - Replegar y minimizar se animan de forma suave.
 - Si la ventana está pegada al borde inferior de su pantalla (por ejemplo, sobre la barra de tareas), se pliega y despliega **hacia arriba**, con el borde inferior fijo. En cualquier otra posición lo hace **hacia abajo**.
-- Se puede colocar sobre la barra de tareas: el widget reafirma «siempre encima» cada segundo y nunca sale del escritorio.
+- Se puede colocar sobre la barra de tareas, también en una segunda pantalla: la ventana pertenece a la barra de tareas de su pantalla, así que sigue visible aunque la barra o el menú Inicio estén activos. Si Windows la cierra (p. ej. al reiniciar el Explorador), se vuelve a abrir sola; solo «Salir» la cierra del todo.
+- Tiene siempre el mismo ancho, minimizada o desplegada.
 
 ### Arranque con Windows
 

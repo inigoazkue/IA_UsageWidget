@@ -3,6 +3,19 @@
 Todos los cambios relevantes de este proyecto se documentan aquí.
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y versionado [SemVer](https://semver.org/lang/es/).
 
+## [1.1.1] - 2026-12-11
+
+### Cambiado
+- El widget tiene siempre el mismo ancho (280), minimizado o desplegado; en la píldora, el botón de restaurar queda alineado a la derecha.
+
+### Corregido
+- Con la barra de tareas o el menú Inicio activos, Windows los sube a una capa superior que ninguna ventana «siempre encima» normal puede superar, y el widget desaparecía mientras estuvieran activos (hasta hacer clic en otra ventana). Ahora la ventana del widget pertenece a la barra de tareas (ventana propietaria): Windows la dibuja siempre encima de ella y la lleva consigo a esa capa, así que sigue visible y quieta, sin moverse de su sitio.
+- Con varias pantallas, la ventana pertenece a la barra de tareas de la pantalla en la que está (y cambia de una a otra al arrastrarla), así que también se ve en la segunda pantalla con su barra o Inicio activos.
+- Como Windows cierra las ventanas que pertenecen a la barra de tareas cuando se reinicia el Explorador, el widget se vuelve a abrir solo a los pocos segundos si se cierra sin pulsar «Salir».
+- La posición no se guardaba tras arrastrar (solo al cerrar con normalidad): ahora se guarda al soltar.
+- Al arrancar se descartaba cualquier posición muy pegada al borde inferior y la ventana caía a la esquina superior derecha: ahora se acepta y se ajusta al escritorio.
+- El widget desaparecía hasta ~1 s (o más) al pulsar la barra de tareas o abrir Inicio, porque la barra de tareas se colocaba por encima. Ahora el widget escucha el evento de Windows «cambió la ventana en primer plano» y reafirma «siempre encima» de inmediato y en ráfaga durante ~1 s; el reafirmado periódico pasa de cada 1 s a cada ~0,5 s. Medido: de ~1-1,5 s tapado a ~0-60 ms. El propio menú Inicio sigue tapándolo mientras está abierto si coincide en pantalla (vive en una capa superior de Windows).
+
 ## [1.1.0] - 2026-12-11
 
 ### Añadido

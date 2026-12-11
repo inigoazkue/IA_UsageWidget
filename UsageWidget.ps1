@@ -4,7 +4,7 @@
 # Clic izquierdo y arrastrar = mover. Clic derecho = menu.
 
 $ErrorActionPreference = 'Stop'
-$script:Version = '1.1.0'
+$script:Version = '1.1.1'
 
 # Registro de arranque por etapas (para diagnosticar cierres sin mensaje)
 $script:LogPath = Join-Path $env:TEMP 'usagewidget-startup.log'
@@ -262,7 +262,7 @@ $Fetch = {
         <StackPanel x:Name="Body"/>
         <DockPanel x:Name="Foot" Margin="0,4,0,0" LastChildFill="True"/>
       </StackPanel>
-      <StackPanel x:Name="Mini" Orientation="Horizontal" Visibility="Collapsed"/>
+      <DockPanel x:Name="Mini" LastChildFill="False" Visibility="Collapsed"/>
     </Grid>
   </Border>
 </Window>
@@ -428,6 +428,16 @@ function Add-Section($svc, $accent, $first, $key) {
     }
 }
 
+# Con el ancho fijo, WPF no siempre encoge la ventana cuando solo cambia el alto del contenido:
+# se reaplica SizeToContent cuando el diseno ya esta calculado.
+function Fit-Window {
+    if ($script:Morphing) { return }
+    [void]$win.Dispatcher.BeginInvoke([Windows.Threading.DispatcherPriority]::Loaded, [Action]{
+        if ($script:Morphing) { return }
+        $win.SizeToContent = [Windows.SizeToContent]::Manual
+        $win.SizeToContent = [Windows.SizeToContent]::WidthAndHeight
+    })
+}
 function Add-MiniItem($svc, $label, $accent) {
     $mp = MaxPct $svc
     $dot = New-Object Windows.Shapes.Ellipse
@@ -437,6 +447,7 @@ function Add-MiniItem($svc, $label, $accent) {
     $n = TB $label $accent 11; $n.FontWeight = [Windows.FontWeights]::SemiBold
     $v = PctPair $svc 11
     $v.Margin = Th 4 0 10 0
+    foreach ($el in $n, $v) { $el.VerticalAlignment = [Windows.VerticalAlignment]::Center }
     foreach ($el in $dot, $n, $v) { [void]$Mini.Children.Add($el) }
 }
 
@@ -449,7 +460,7 @@ function Render {
     if ([bool]$script:Cfg.minimized) {
         $Full.Visibility = [Windows.Visibility]::Collapsed
         $Mini.Visibility = [Windows.Visibility]::Visible
-        $Root.Width = [double]::NaN
+        $Root.Width = 280                       # mismo ancho minimizado o desplegado
         $Root.Padding = Th 9 3 4 3
         if ($script:Last) {
             Add-MiniItem $script:Last.Claude 'Claude' '#FFE8875F'
@@ -458,7 +469,10 @@ function Render {
         } else {
             [void]$Mini.Children.Add((TB '...  ' '#A0FFFFFF' 11))
         }
-        [void]$Mini.Children.Add((IconBtn 0xE923 'Restaurar' { Toggle-Min }))
+        $rb = IconBtn 0xE923 'Restaurar' { Toggle-Min }
+        [Windows.Controls.DockPanel]::SetDock($rb, [Windows.Controls.Dock]::Right)
+        [void]$Mini.Children.Add($rb)
+        Fit-Window
         return
     }
     $Full.Visibility = [Windows.Visibility]::Visible
@@ -475,6 +489,7 @@ function Render {
     $st = TB $script:StatusText '#70FFFFFF' 9
     $st.TextTrimming = [Windows.TextTrimming]::CharacterEllipsis
     [void]$Foot.Children.Add($st)
+    Fit-Window
 }
 function Set-Status($text) { $script:StatusText = $text; Render }
 
@@ -520,7 +535,7 @@ function Start-Morph([scriptblock]$change) {
     $script:MorphRight = $right; $script:MorphBottom = $bottom
     $top0 = $win.Top
     & $change                                                                  # cambia el contenido (Render)
-    $finalW = if ([bool]$script:Cfg.minimized) { [double]::NaN } else { 280 }
+    $finalW = 280
     $Root.Width = $finalW; $Root.Height = [double]::NaN
     $Root.Measure((New-Object Windows.Size -ArgumentList ([double]::PositiveInfinity), ([double]::PositiveInfinity)))
     $w1 = $Root.DesiredSize.Width; $h1 = $Root.DesiredSize.Height
@@ -585,11 +600,33 @@ Add-Type -Namespace UW -Name Native -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool GetWindowRect(System.IntPtr h, out RECT r);
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern short GetAsyncKeyState(int k);
+[System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern System.IntPtr FindWindow(string c, string t);
+[System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern System.IntPtr FindWindowEx(System.IntPtr parent, System.IntPtr after, string c, string t);
+[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern System.IntPtr MonitorFromWindow(System.IntPtr h, uint flags);
+[System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] public static extern System.IntPtr SetWindowLongPtr(System.IntPtr h, int i, System.IntPtr v);
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetWindowPos(System.IntPtr h, System.IntPtr after, int x, int y, int cx, int cy, uint flags);
 [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] public struct POINT { public int X, Y; }
 [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
 '@
+# Aviso inmediato de Windows cuando cambia la ventana en primer plano (Inicio, barra de tareas, otra app...)
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+namespace UW {
+  public static class WinEvt {
+    delegate void Proc(IntPtr hook, uint ev, IntPtr hwnd, int idObj, int idChild, uint thr, uint time);
+    [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr mod, Proc cb, uint pid, uint tid, uint flags);
+    [DllImport("user32.dll")] static extern bool UnhookWinEvent(IntPtr h);
+    static Proc proc; static IntPtr hook;
+    public static event Action Fired;
+    public static void Start() { proc = OnEvent; hook = SetWinEventHook(0x0003, 0x0003, IntPtr.Zero, proc, 0, 0, 0); }
+    public static void Stop() { if (hook != IntPtr.Zero) { UnhookWinEvent(hook); hook = IntPtr.Zero; } }
+    static void OnEvent(IntPtr h, uint ev, IntPtr w, int o, int c, uint t, uint tm) { Action a = Fired; if (a != null) a(); }
+  }
+}
+'@
 $script:Hwnd = [IntPtr]::Zero
+$script:Burst = 0
 $script:Interactive = $null
 function Set-Interactive([bool]$on) {
     if ($script:Interactive -eq $on) { return }
@@ -608,6 +645,32 @@ function Set-TargetOpacity([double]$v) {
     Log ("opacidad objetivo {0:N2}" -f $v)
 }
 # La barra de tareas puede colarse por encima de una ventana "siempre encima": se reafirma periodicamente
+# La ventana "pertenece" a la barra de tareas: cuando Windows sube la barra (o Inicio) a su capa superior,
+# se lleva el widget con ella y sigue visible. Windows siempre dibuja una ventana encima de su propietaria.
+# Se usa la barra de tareas del monitor donde esta el widget (cada monitor tiene la suya).
+$script:OwnerTray = [IntPtr]::Zero
+function Find-TaskbarForWidget {
+    $mon = [UW.Native]::MonitorFromWindow($script:Hwnd, 2)                  # MONITOR_DEFAULTTONEAREST
+    $primary = [UW.Native]::FindWindow('Shell_TrayWnd', $null)
+    if ($primary -ne [IntPtr]::Zero -and [UW.Native]::MonitorFromWindow($primary, 2) -eq $mon) { return $primary }
+    $t = [IntPtr]::Zero
+    while ($true) {
+        $t = [UW.Native]::FindWindowEx([IntPtr]::Zero, $t, 'Shell_SecondaryTrayWnd', $null)
+        if ($t -eq [IntPtr]::Zero) { break }
+        if ([UW.Native]::MonitorFromWindow($t, 2) -eq $mon) { return $t }
+    }
+    $primary
+}
+function Set-TaskbarOwner {
+    if ($script:Hwnd -eq [IntPtr]::Zero) { return }
+    $tray = Find-TaskbarForWidget
+    if ($tray -ne [IntPtr]::Zero -and $tray -ne $script:OwnerTray) {
+        [void][UW.Native]::SetWindowLongPtr($script:Hwnd, -8, $tray)      # GWL_HWNDPARENT = propietaria
+        $script:OwnerTray = $tray
+        Log "propietaria: barra de tareas $tray"
+        Raise-Topmost
+    }
+}
 function Raise-Topmost {
     if ($script:Hwnd -ne [IntPtr]::Zero) { [void][UW.Native]::SetWindowPos($script:Hwnd, [IntPtr](-1), 0, 0, 0, 0, 0x13) }  # NOMOVE|NOSIZE|NOACTIVATE
 }
@@ -686,7 +749,10 @@ $tick.Start()
 
 # ---------- Interaccion ----------
 $Root.Add_MouseLeftButtonDown({ try { $win.DragMove() } catch {} })
-$Root.Add_MouseLeftButtonUp({ Clamp-ToScreen; $script:Cfg.left = [int]$win.Left; $script:Cfg.top = [int]$win.Top; Save-Cfg })
+$Root.Add_MouseLeftButtonUp({
+    Clamp-ToScreen
+    $script:Cfg.left = [int]$win.Left; $script:Cfg.top = [int]$win.Top; Save-Cfg
+})
 
 $menu = New-Object Windows.Controls.ContextMenu
 function Add-Item($header, [scriptblock]$action) {
@@ -703,7 +769,7 @@ Add-Item 'Abrir uso de Codex en ChatGPT' { Start-Process 'https://chatgpt.com/co
 $verItem = New-Object Windows.Controls.MenuItem
 $verItem.Header = "Usage Widget v$script:Version"; $verItem.IsEnabled = $false
 [void]$menu.Items.Add($verItem)
-Add-Item 'Salir' { $win.Close() }
+Add-Item 'Salir' { $script:UserQuit = $true; $win.Close() }
 $Root.ContextMenu = $menu
 
 Render
@@ -714,8 +780,8 @@ $win.Add_Loaded({
              W = [Windows.SystemParameters]::VirtualScreenWidth; H = [Windows.SystemParameters]::VirtualScreenHeight }
     $l = $script:Cfg.left; $t = $script:Cfg.top
     Log "Loaded: pantalla virtual L=$($vs.L) T=$($vs.T) W=$($vs.W) H=$($vs.H); ventana $($win.ActualWidth) x $($win.ActualHeight); cfg left='$l' top='$t'"
-    if ($null -ne $l -and $null -ne $t -and $l -ge $vs.L -and $t -ge $vs.T -and ($l + $win.ActualWidth) -le ($vs.L + $vs.W) -and ($t + $win.ActualHeight) -le ($vs.T + $vs.H)) {
-        $win.Left = $l; $win.Top = $t
+    if ($null -ne $l -and $null -ne $t -and $l -ge $vs.L -and $t -ge $vs.T -and $l -lt ($vs.L + $vs.W - 40) -and $t -lt ($vs.T + $vs.H - 10)) {
+        $win.Left = $l; $win.Top = $t; Clamp-ToScreen          # se acepta pegada a los bordes (p. ej. sobre la barra de tareas)
     } else {
         $wa = [Windows.SystemParameters]::WorkArea
         $win.Left = $wa.Right - $win.ActualWidth - 16
@@ -724,6 +790,7 @@ $win.Add_Loaded({
     $win.Topmost = $true
     $script:Hwnd = (New-Object Windows.Interop.WindowInteropHelper $win).Handle
     Set-Interactive $false                       # empieza como capa transparente al raton
+    Set-TaskbarOwner                             # visible tambien con Inicio / barra de tareas activos
     Raise-Topmost
     $script:HoverTimer = New-Object Windows.Threading.DispatcherTimer
     $script:HoverTimer.Interval = [TimeSpan]::FromMilliseconds(60)
@@ -731,10 +798,22 @@ $win.Add_Loaded({
         try {
             Check-Hover
             $script:TopTick = 1 + [int]$script:TopTick
-            if ($script:TopTick % 16 -eq 0) { Raise-Topmost }
+            # tras un cambio de ventana activa: ~1 s de reafirmados seguidos; despues, cada ~0,5 s
+            if ($script:Burst -gt 0) { $script:Burst--; Raise-Topmost }
+            elseif ($script:TopTick % 8 -eq 0) { Raise-Topmost }
+            if ($script:TopTick % 16 -eq 0 -and -not $script:Morphing) { Set-TaskbarOwner }   # por si se ha movido a otro monitor
+            if ($script:TopTick % 3 -eq 0) {
+                # guardar la posicion cuando se suelta tras arrastrar (DragMove no avisa al soltar)
+                if (-not $script:Morphing -and (([UW.Native]::GetAsyncKeyState(0x01) -band 0x8000) -eq 0)) {
+                    $pl = [int]$win.Left; $pt = [int]$win.Top
+                    if ($pl -ne $script:Cfg.left -or $pt -ne $script:Cfg.top) { $script:Cfg.left = $pl; $script:Cfg.top = $pt; Save-Cfg }
+                }
+            }
         } catch { Log "hover ERROR $($_.Exception.Message)" }
     })
     $script:HoverTimer.Start()
+    [UW.WinEvt]::add_Fired([Action]{ $script:Burst = 20; Raise-Topmost })     # reaccion inmediata al cambiar la ventana activa
+    [UW.WinEvt]::Start()
     Log "Loaded: colocada en Left=$($win.Left) Top=$($win.Top) Visible=$($win.IsVisible) Opacity=$($win.Opacity)"
     Start-Refresh
     Log 'Loaded: fin'
@@ -743,7 +822,7 @@ $win.Add_Loaded({
 $win.Add_ContentRendered({ Log 'ContentRendered (la ventana se ha dibujado)' })
 $win.Add_Closing({
     $script:Cfg.left = [int]$win.Left; $script:Cfg.top = [int]$win.Top; Save-Cfg
-    $poll.Stop(); $refresh.Stop(); $tick.Stop(); try { $script:HoverTimer.Stop() } catch {}
+    $poll.Stop(); $refresh.Stop(); $tick.Stop(); try { $script:HoverTimer.Stop() } catch {}; try { [UW.WinEvt]::Stop() } catch {}
 })
 
 Log 'antes de ShowDialog'
@@ -754,4 +833,13 @@ try {
     [Windows.MessageBox]::Show("Usage widget: $($_.Exception.Message)", 'Usage widget') | Out-Null
 } finally {
     try { $script:Mutex.ReleaseMutex() } catch {}
+}
+
+# Si la ventana se cerro sin pulsar "Salir" (p. ej. se reinicio el Explorador de Windows y con el la barra
+# de tareas, que es su propietaria), el widget se vuelve a abrir solo al cabo de unos segundos.
+if (-not $script:UserQuit) {
+    Log 'cierre no pedido: relanzando en 4 s'
+    $self = $MyInvocation.MyCommand.Path; if (-not $self) { $self = $PSCommandPath }
+    Start-Process powershell.exe -WindowStyle Hidden -ArgumentList '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-Command',
+        "Start-Sleep 4; & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$self`""
 }
