@@ -3,6 +3,11 @@
 Todos los cambios relevantes de este proyecto se documentan aquí.
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y versionado [SemVer](https://semver.org/lang/es/).
 
+## [1.0.3] - 2026-12-11
+
+### Cambiado
+- La píldora minimizada y las secciones replegadas muestran ahora «% de 5 h / % de la semana» (cada uno con su color) en lugar de solo el porcentaje más alto.
+
 ## [1.0.2] - 2026-12-11
 
 ### Añadido

@@ -4,7 +4,7 @@
 # Clic izquierdo y arrastrar = mover. Clic derecho = menu.
 
 $ErrorActionPreference = 'Stop'
-$script:Version = '1.0.2'
+$script:Version = '1.0.3'
 
 # Registro de arranque por etapas (para diagnosticar cierres sin mensaje)
 $script:LogPath = Join-Path $env:TEMP 'usagewidget-startup.log'
@@ -310,6 +310,25 @@ function StarCol([double]$v) {
 }
 function ColorFor($p) { if ($p -ge 85) { '#FFE5484D' } elseif ($p -ge 60) { '#FFF5A524' } else { '#FF3FB950' } }
 function MaxPct($svc) { if (-not $svc.Ok -or -not $svc.Bars.Count) { return $null }; ($svc.Bars | Measure-Object -Property Pct -Maximum).Maximum }
+# "5 h % / semana %": las dos primeras barras (5 h y semanal), cada % con su color
+function PctPair($svc, $size) {
+    $sp = New-Object Windows.Controls.StackPanel
+    $sp.Orientation = [Windows.Controls.Orientation]::Horizontal
+    $bars = @(); if ($svc.Ok -and $svc.Bars.Count) { $bars = @($svc.Bars | Select-Object -First 2) }
+    if (-not $bars.Count) {
+        $x = TB '!' '#FFF5A524' $size; $x.FontWeight = [Windows.FontWeights]::SemiBold
+        [void]$sp.Children.Add($x); return $sp
+    }
+    $i = 0
+    foreach ($b in $bars) {
+        if ($i -gt 0) { [void]$sp.Children.Add((TB ' / ' '#80FFFFFF' $size)) }
+        $x = TB ('{0:0}%' -f $b.Pct) (ColorFor $b.Pct) $size
+        $x.FontWeight = [Windows.FontWeights]::SemiBold
+        if ($b.Label) { $x.ToolTip = $b.Label }
+        [void]$sp.Children.Add($x); $i++
+    }
+    $sp
+}
 function FmtReset($t) {
     if (-not $t) { return '' }
     $d = $t - (Get-Date)
@@ -343,9 +362,7 @@ function Add-Section($svc, $accent, $first, $key) {
     [void]$hdr.Children.Add($t)
 
     if ($collapsed) {
-        $mp = MaxPct $svc
-        $r = if ($null -ne $mp) { TB ('{0:0}%' -f $mp) (ColorFor $mp) 11 } else { TB '!' '#FFF5A524' 11 }
-        $r.FontWeight = [Windows.FontWeights]::SemiBold
+        $r = PctPair $svc 11
         $r.Margin = Th 8 0 2 0
         [Windows.Controls.DockPanel]::SetDock($r, [Windows.Controls.Dock]::Right)
         [void]$hdr.Children.Add($r)
@@ -407,8 +424,8 @@ function Add-MiniItem($svc, $label, $accent) {
     $dot.Fill = (Brush $(if ($null -ne $mp) { ColorFor $mp } else { '#FFF5A524' }))
     $dot.VerticalAlignment = [Windows.VerticalAlignment]::Center
     $n = TB $label $accent 11; $n.FontWeight = [Windows.FontWeights]::SemiBold
-    $v = TB $(if ($null -ne $mp) { ' {0:0}%' -f $mp } else { ' !' }) '#FFFFFFFF' 11
-    $v.Margin = Th 0 0 10 0
+    $v = PctPair $svc 11
+    $v.Margin = Th 4 0 10 0
     foreach ($el in $dot, $n, $v) { [void]$Mini.Children.Add($el) }
 }
 
